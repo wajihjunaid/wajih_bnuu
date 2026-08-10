@@ -532,16 +532,21 @@ function parseTasksFile(text) {
   };
   for (const raw of text.split(/\r?\n/)) {
     if (!raw.trim()) continue;
+    if (raw.trim().startsWith("//")) continue; // comment line
     const bullet = /^\s*[-*+]\s+/.test(raw);
     const indented = /^(\s{2,}|\t)/.test(raw) && !/^\s*#/.test(raw);
     const content = strip(raw);
     if (!content) continue;
     if ((bullet || indented) && cur) {
+      const {
+        est,
+        title
+      } = estOf(content);
       cur.subs.push({
         id: uid(),
-        t: content,
+        t: title,
         done: false,
-        est: SUB_DEFAULT,
+        est: est || SUB_DEFAULT,
         doneAt: null
       });
     } else {
@@ -1947,11 +1952,11 @@ function App() {
       fontFamily: mono,
       lineHeight: 1.7
     }
-  }, "Single-session · time counts only while a task is running · projections update live", /*#__PURE__*/React.createElement("br", null), "Upload format: plain/heading lines = tasks, bulleted or indented lines = subtasks, optional ", /*#__PURE__*/React.createElement("span", {
+  }, "Single-session · time counts only while a task is running · projections update live", /*#__PURE__*/React.createElement("br", null), "Upload format: plain lines = tasks, lines starting with \"-\" = subtasks, add ", /*#__PURE__*/React.createElement("span", {
     style: {
       color: C.mid
     }
-  }, "(45m)"), " for estimate")), /*#__PURE__*/React.createElement("div", {
+  }, "(30m)"), " for each subtask's time. Blank lines and // comments ignored.")), /*#__PURE__*/React.createElement("div", {
     style: {
       display: view === "progress" ? "block" : "none"
     }
