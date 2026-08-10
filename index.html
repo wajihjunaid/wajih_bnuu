@@ -340,7 +340,8 @@ const __ICON = {
   "Upload": "<path d=\"M12 3v12\" />\n  <path d=\"m17 8-5-5-5 5\" />\n  <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" />",
   "CheckCircle2": "<circle cx=\"12\" cy=\"12\" r=\"10\" />\n  <path d=\"m9 12 2 2 4-4\" />",
   "Circle": "<circle cx=\"12\" cy=\"12\" r=\"10\" />",
-  "ListChecks": "<path d=\"M13 5h8\" />\n  <path d=\"M13 12h8\" />\n  <path d=\"M13 19h8\" />\n  <path d=\"m3 17 2 2 4-4\" />\n  <path d=\"m3 7 2 2 4-4\" />"
+  "ListChecks": "<path d=\"M13 5h8\" />\n  <path d=\"M13 12h8\" />\n  <path d=\"M13 19h8\" />\n  <path d=\"m3 17 2 2 4-4\" />\n  <path d=\"m3 7 2 2 4-4\" />",
+  "GripVertical": "<circle cx=\"9\" cy=\"12\" r=\"1\" />\n  <circle cx=\"9\" cy=\"5\" r=\"1\" />\n  <circle cx=\"9\" cy=\"19\" r=\"1\" />\n  <circle cx=\"15\" cy=\"12\" r=\"1\" />\n  <circle cx=\"15\" cy=\"5\" r=\"1\" />\n  <circle cx=\"15\" cy=\"19\" r=\"1\" />"
 };
 const __mkIcon = inner => ({
   size = 16,
@@ -384,6 +385,7 @@ const Upload = __mkIcon(__ICON["Upload"]);
 const CheckCircle2 = __mkIcon(__ICON["CheckCircle2"]);
 const Circle = __mkIcon(__ICON["Circle"]);
 const ListChecks = __mkIcon(__ICON["ListChecks"]);
+const GripVertical = __mkIcon(__ICON["GripVertical"]);
 
 // ---- palette (state = color) ---------------------------------------------
 const C = {
@@ -632,6 +634,11 @@ function App() {
   });
   const [uploadMsg, setUploadMsg] = useState("");
   const [view, setView] = useState("deck");
+  const [dragId, setDragId] = useState(null);
+  const dragRef = useRef({
+    id: null
+  });
+  const cardRefs = useRef({});
   const fileRef = useRef(null);
 
   // tick
@@ -836,6 +843,47 @@ function App() {
       subs: []
     });
   };
+
+  // drag-to-reorder (pointer events — works with mouse and touch)
+  const onDragStart = (e, id) => {
+    dragRef.current.id = id;
+    setDragId(id);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (_) {}
+    e.preventDefault();
+  };
+  const onDragMove = e => {
+    const id = dragRef.current.id;
+    if (!id) return;
+    const y = e.clientY;
+    setTasks(ts => {
+      const others = ts.filter(t => t.id !== id);
+      let idx = others.length;
+      for (let i = 0; i < others.length; i++) {
+        const el = cardRefs.current[others[i].id];
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        if (y < r.top + r.height / 2) {
+          idx = i;
+          break;
+        }
+      }
+      const dragged = ts.find(t => t.id === id);
+      if (!dragged) return ts;
+      const copy = others.slice();
+      copy.splice(idx, 0, dragged);
+      if (copy.length === ts.length && copy.every((t, i) => t.id === ts[i].id)) return ts;
+      return copy;
+    });
+  };
+  const onDragEnd = e => {
+    dragRef.current.id = null;
+    setDragId(null);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch (_) {}
+  };
   const onUpload = e => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
@@ -923,6 +971,8 @@ function App() {
         @media (max-width:400px){
           .statGrid{ grid-template-columns:1fr; }
         }
+        .grip{ touch-action:none; cursor:grab; }
+        .grip:active{ cursor:grabbing; }
       `), /*#__PURE__*/React.createElement("div", {
     style: {
       maxWidth: 860,
@@ -1355,7 +1405,8 @@ function App() {
     style: {
       display: "flex",
       flexDirection: "column",
-      gap: 10
+      gap: 10,
+      userSelect: dragId ? "none" : "auto"
     }
   }, tasks.map(t => {
     const seg = tl.segs.find(s => s.id === t.id);
@@ -1365,13 +1416,20 @@ function App() {
     const isActive = t.status === "active",
       isDone = t.status === "done";
     const accent = isDone ? C.green : isActive ? C.amber : spills ? C.coral : C.line;
-    return /*#__PURE__*/React.createElement(Panel, {
+    const dragging = dragId === t.id;
+    return /*#__PURE__*/React.createElement("div", {
       key: t.id,
+      ref: el => {
+        cardRefs.current[t.id] = el;
+      }
+    }, /*#__PURE__*/React.createElement(Panel, {
       style: {
         padding: 0,
-        borderColor: accent,
+        borderColor: dragging ? C.teal : accent,
         borderLeftWidth: 3,
-        opacity: isDone ? 0.72 : 1
+        opacity: isDone ? 0.72 : dragging ? 0.96 : 1,
+        boxShadow: dragging ? "0 10px 26px rgba(0,0,0,.55)" : "none",
+        transform: dragging ? "scale(1.01)" : "none"
       }
     }, /*#__PURE__*/React.createElement("div", {
       style: {
@@ -1381,10 +1439,27 @@ function App() {
       style: {
         display: "flex",
         alignItems: "flex-start",
-        justifyContent: "space-between",
         gap: 10
       }
-    }, /*#__PURE__*/React.createElement("div", {
+    }, /*#__PURE__*/React.createElement("button", {
+      onPointerDown: e => onDragStart(e, t.id),
+      onPointerMove: onDragMove,
+      onPointerUp: onDragEnd,
+      onPointerCancel: onDragEnd,
+      title: "Drag to reorder",
+      className: "grip",
+      style: {
+        background: "transparent",
+        border: "none",
+        color: dragging ? C.teal : C.dim,
+        padding: "2px 0",
+        marginTop: 2,
+        alignSelf: "flex-start",
+        flexShrink: 0
+      }
+    }, /*#__PURE__*/React.createElement(GripVertical, {
+      size: 18
+    })), /*#__PURE__*/React.createElement("div", {
       style: {
         flex: 1
       }
@@ -1675,7 +1750,7 @@ function App() {
       }
     }, /*#__PURE__*/React.createElement(Plus, {
       size: 13
-    }), " Add subtask"))));
+    }), " Add subtask")))));
   })), /*#__PURE__*/React.createElement("div", {
     style: {
       marginTop: 12
